@@ -1,0 +1,14 @@
+# Uses every figure the library knows so far. Written to exercise the
+# library; not a published dance.
+title: Sampler
+formation: duple improper
+
+A1   8  long-lines
+     8  allemande  who=larks hand=left turns=1½
+A2   4  balance    who=partners
+    12  swing      who=partners
+B1   8  chain      who=robins
+     8  hey        who=robins shoulder=right amount=½
+B2   8  circle     places=2
+     7  star       hand=left turns=½
+     1  face-new-neighbors

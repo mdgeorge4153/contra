@@ -1,0 +1,60 @@
+# Figures the library knows.
+#
+# Each [section] is a figure name usable in dance files.
+#   kind   which motion model (written in Lean) it uses; defaults to the name
+#   beats  its usual length; a dance file can give a different length
+#   call   what the caller says; {words} in braces are filled in from the step:
+#            {who}       partners, neighbors, larks, robins, ones, twos, everyone
+#            {hand}      left or right
+#            {turns}     e.g. 1½
+#            {amount}    e.g. "half way", "once around"
+#            {shoulder}  left or right
+#            {extent}    "half hey" or "full hey"
+# Any other number is a tuning parameter of the motion model, in meters or
+# turns. A dance file can override one for a single step, e.g. distance=0.6.
+
+[balance]
+beats = 4
+call = "{who} balance"
+forward = 0.15          # how far each steps toward the other
+sway = 0.08             # how far each sways right, then left
+
+[swing]
+beats = 8
+call = "{who} swing"
+turns-per-beat = 0.45
+hold-radius = 0.22      # each dancer's distance from the center of the swing
+
+[allemande]
+beats = 8
+call = "{who} allemande {hand} {turns}"
+radius = 0.3            # each dancer's distance from the center while turning
+
+[chain]
+beats = 8
+call = "{who} chain"
+courtesy-radius = 0.25  # tightness of the courtesy turn
+pass-offset = 0.2       # how far each chainer is from the center when passing
+
+[hey]
+beats = 16
+call = "{who} pass {shoulder} shoulders, {extent}"
+pass-offset = 0.25      # how far from the center line dancers pass in the middle
+
+[long-lines]
+beats = 8
+call = "long lines forward and back"
+distance = 0.4
+
+[circle]
+beats = 8
+call = "circle left {amount}"
+
+[star]
+beats = 8
+call = "star {hand} {amount}"
+inward = 0.25           # how far dancers step in toward the center
+
+[face-new-neighbors]
+beats = 1
+call = "face new neighbors"

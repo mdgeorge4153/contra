@@ -1,0 +1,13 @@
+# Written to exercise the library; not a published dance.
+title: Chain and star
+formation: duple improper
+
+A1   4  balance    who=neighbors
+    12  swing      who=neighbors
+A2   8  long-lines
+     8  circle     places=3
+B1   4  balance    who=partners
+    12  swing      who=partners
+B2   8  chain      who=robins
+     7  star       hand=left
+     1  face-new-neighbors
