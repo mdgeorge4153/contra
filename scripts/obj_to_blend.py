@@ -3,11 +3,14 @@
 Usage:
     blender -b --python scripts/obj_to_blend.py -- IN.obj OUT.blend [PREVIEW.png]
 
-Imports the OBJ (time runs up Blender's Z axis), adds a sun and a camera
-framing the sculpture, and saves OUT.blend. If PREVIEW.png is given, also
+Imports the OBJ (time runs up Blender's Z axis), adds the caller's calls as
+text labels if IN.calls.tsv exists, adds a sun and a camera framing the
+sculpture, and saves OUT.blend. If PREVIEW.png is given, also
 renders a quick CPU preview to that path.
 """
+import csv
 import math
+import os
 import sys
 
 import bpy
@@ -26,8 +29,44 @@ meshes = [o for o in scene.objects if o.type == "MESH"]
 if not meshes:
     sys.exit(f"no meshes imported from {src}")
 
-# Bounding box of the whole sculpture, in world coordinates.
-corners = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+# The calls, if `contra` wrote them next to the OBJ: one text label per call,
+# at the height where its figure starts, standing just past the top of the set
+# and facing the camera's side.
+calls_path = os.path.splitext(src)[0] + ".calls.tsv"
+labels = []
+if os.path.exists(calls_path):
+    corners = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+    top_y = max(c.y for c in corners)
+    ink = bpy.data.materials.new("call")
+    ink.diffuse_color = (0.05, 0.05, 0.05, 1)
+    size = 0.6
+    with open(calls_path) as f:
+        rows = list(csv.DictReader(f, delimiter="\t"))
+    # Calls that start too close together to read share one line.
+    lines = []  # [z, part, text]
+    for row in rows:
+        z = float(row["z"])
+        if lines and z - lines[-1][0] < 1.2 * size:
+            part = "" if row["part"] == lines[-1][1] else f"{row['part']}  "
+            lines[-1][2] += f" · {part}{row['call']}"
+            lines[-1][1] = row["part"]
+        else:
+            lines.append([z, row["part"], f"{row['part']}  {row['call']}"])
+    for i, (z, _, text) in enumerate(lines):
+        curve = bpy.data.curves.new(f"call {i}", type="FONT")
+        curve.body = text
+        curve.size = size
+        curve.extrude = 0.02
+        curve.materials.append(ink)
+        label = bpy.data.objects.new(f"call {i}: {text}", curve)
+        label.location = (0, top_y + 2.0, z)
+        label.rotation_euler = (math.radians(90), 0, math.radians(90))
+        scene.collection.objects.link(label)
+        labels.append(label)
+    bpy.context.view_layer.update()
+
+# Bounding box of the whole sculpture (and labels), in world coordinates.
+corners = [o.matrix_world @ Vector(c) for o in meshes + labels for c in o.bound_box]
 lo = Vector(min(c[i] for c in corners) for i in range(3))
 hi = Vector(max(c[i] for c in corners) for i in range(3))
 center = (lo + hi) / 2

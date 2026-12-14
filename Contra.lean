@@ -6,4 +6,4 @@ import Contra.Figures
 import Contra.Dance
 import Contra.LongwaysSet
 import Contra.Export.Obj
-import Contra.Dances.Sample
+import Contra.Library

@@ -1,0 +1,13 @@
+# Written to exercise the library; not a published dance.
+title: Hey and allemande
+formation: duple improper
+
+A1   4  balance    who=neighbors
+    12  swing      who=neighbors
+A2   8  chain      who=robins
+     8  hey        who=robins shoulder=right amount=½
+B1   4  balance    who=partners
+    12  swing      who=partners
+B2   8  allemande  who=larks hand=left turns=1½
+     7  long-lines
+     1  face-new-neighbors

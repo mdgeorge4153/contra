@@ -10,6 +10,8 @@ structure Step where
   /-- Part of the tune: "A1", "B2", … -/
   part : String
   figure : Figure
+  /-- What the caller says for this step. -/
+  call : String := figure.name
 
 structure Dance where
   name : String

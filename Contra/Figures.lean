@@ -12,10 +12,12 @@ figure boundaries is future work (see docs/DESIGN.md).
 namespace Contra
 namespace Figures
 
-/-- Rotations per beat while swinging. -/
-def turnsPerBeat : Float := 0.45
-/-- Distance from each dancer to the center of a swing. -/
-def holdRadius : Float := 0.22
+/-- Tuning numbers for a figure, by name (see `data/figures.toml`). Each figure
+falls back to its own default for a missing name. -/
+abbrev Params := List (String × Float)
+
+def Params.get (p : Params) (key : String) (default : Float) : Float :=
+  (p.lookup key).getD default
 
 /-- Which way a couple faces when a swing ends. -/
 inductive Finish where
@@ -31,21 +33,22 @@ def Finish.dir : Finish → (mid center : Vec2) → Vec2
 
 /-- `a` and `b` face each other and balance: forward and back, swaying right
 then left. -/
-def balance (a b : Dancer) (beats : Float := 4) : Figure where
+def balance (a b : Dancer) (beats : Float := 4) (p : Params := []) : Figure where
   name := s!"{a} & {b} balance"
   beats := beats
   build ps := do
     let pa ← ps.get a
     let pb ← ps.get b
-    let mv := fun (p : Pose) (other : Vec2) (t : Float) =>
-      let dir := (other - p.pos).normalize
-      let f1 := nearestAngle p.facing dir.angle
+    let mv := fun (q : Pose) (other : Vec2) (t : Float) =>
+      let dir := (other - q.pos).normalize
+      let f1 := nearestAngle q.facing dir.angle
       let h := beats / 2
-      let q := beats / 4
-      let fwd := 0.15 * (window t 0 h - window t h beats)
-      let sway := 0.08 * (window t 0 q - 2 * window t q (3 * q) + window t (3 * q) beats)
-      ({ pos := p.pos + dir.scale fwd - dir.perp.scale sway
-         facing := flerp p.facing f1 (window t 0 0.5) } : Pose)
+      let qb := beats / 4
+      let fwd := p.get "forward" 0.15 * (window t 0 h - window t h beats)
+      let sway := p.get "sway" 0.08 *
+        (window t 0 qb - 2 * window t qb (3 * qb) + window t (3 * qb) beats)
+      ({ pos := q.pos + dir.scale fwd - dir.perp.scale sway
+         facing := flerp q.facing f1 (window t 0 0.5) } : Pose)
     pure {
       motion := fun d t =>
         if d == a then some (mv pa pb.pos t)
@@ -55,11 +58,14 @@ def balance (a b : Dancer) (beats : Float := 4) : Figure where
 /-- Swing. The pair steps into a hold, turns clockwise about their midpoint, and
 opens out onto the two spots they started on: lark on the left, both facing
 `finish`. -/
-def swing (lark robin : Dancer) (beats : Float := 8) (finish : Finish := .across) : Figure where
+def swing (lark robin : Dancer) (beats : Float := 8) (finish : Finish := .across)
+    (p : Params := []) : Figure where
   name := s!"{lark} & {robin} swing"
   beats := beats
   build ps := do
     if beats < 3 then throw "a swing needs at least 3 beats"
+    let turnsPerBeat := p.get "turns-per-beat" 0.45
+    let holdRadius := p.get "hold-radius" 0.22
     let pl ← ps.get lark
     let pr ← ps.get robin
     let m := Vec2.midpoint pl.pos pr.pos
@@ -105,10 +111,11 @@ def swing (lark robin : Dancer) (beats : Float := 8) (finish : Finish := .across
 
 /-- Long lines forward and back: everyone turns to face across, walks forward
 `dist` and back, holding hands with the person beside them on their side. -/
-def longLines (beats : Float := 8) (dist : Float := 0.4) : Figure where
+def longLines (beats : Float := 8) (p : Params := []) : Figure where
   name := "long lines forward & back"
   beats := beats
   build ps := do
+    let dist := p.get "distance" 0.4
     let c := ps.center
     let h := beats / 2
     let across := fun (p : Pose) => (⟨sign (c.x - p.pos.x), 0⟩ : Vec2)
@@ -117,11 +124,11 @@ def longLines (beats : Float := 8) (dist : Float := 0.4) : Figure where
           ∧ (pb.pos - pa.pos).dot (across pa).perp > 0
       then some ⟨a, .left, .hand b .right⟩ else none
     pure {
-      motion := fun d t => (ps.pose? d).map fun p =>
-        let dir := across p
+      motion := fun d t => (ps.pose? d).map fun q =>
+        let dir := across q
         let out := dist * (window t 0 (h - 0.5) - window t h (beats - 0.5))
-        { pos := p.pos + dir.scale out
-          facing := flerp p.facing (nearestAngle p.facing dir.angle) (window t 0 1) }
+        { pos := q.pos + dir.scale out
+          facing := flerp q.facing (nearestAngle q.facing dir.angle) (window t 0 1) }
       contacts := fun t => if 1 ≤ t ∧ t < beats - 0.5 then held else [] }
 
 /-- Everyone in the group circles left (clockwise seen from above) by `places`
@@ -186,14 +193,15 @@ private def turnAbout (name : String) (who : Poses → List Dancer) (hand : Hand
 
 /-- A star with the given hand in the center: counterclockwise for a left-hand
 star, clockwise for a right-hand star. -/
-def star (hand : Hand) (turns : Float := 1) (beats : Float := 8) : Figure :=
+def star (hand : Hand) (turns : Float := 1) (beats : Float := 8) (p : Params := []) : Figure :=
   turnAbout s!"star {if hand == .left then "left" else "right"}" (·.map (·.1)) hand turns beats
-    (· - 0.25)
+    (· - p.get "inward" 0.25)
 
 /-- `a` and `b` allemande by `hand` for `turns` full turns (1.5 swaps them). -/
-def allemande (a b : Dancer) (hand : Hand) (turns : Float) (beats : Float := 8) : Figure :=
+def allemande (a b : Dancer) (hand : Hand) (turns : Float) (beats : Float := 8)
+    (p : Params := []) : Figure :=
   turnAbout s!"{a} & {b} allemande {if hand == .left then "left" else "right"} {turns}"
-    (fun _ => [a, b]) hand turns beats (fun _ => 0.3)
+    (fun _ => [a, b]) hand turns beats (fun _ => p.get "radius" 0.3)
 
 /-- Hey for four, from couples facing across (four dancers at the corners of a
 rectangle). The two `starters`, on a diagonal, pass `shoulder` shoulders in the
@@ -202,15 +210,16 @@ middle first; passes then alternate shoulders. `fraction` 1 is a full hey
 
 Everyone follows one closed track, a quarter of a cycle apart:
 `x = −a cos φ`, `y = −(β sin 3φ + γ sin φ)`. The parameters put the
-corners at the dancers' spots, and the middle passes `passOffset` from the
+corners at the dancers' spots, and the middle passes `pass-offset` from the
 center line. Mirroring the track and reversing direction give the four
 combinations of which diagonal starts and which shoulder. -/
 def hey (starters : Role) (shoulder : Hand := .right) (fraction : Float := 1)
-    (beats : Float := 16) (passOffset : Float := 0.25) : Figure where
+    (beats : Float := 16) (p : Params := []) : Figure where
   name := s!"{if fraction < 1 then "half " else ""}hey, {starters}s pass {if shoulder == .right then "right" else "left"}"
   beats := beats
   build ps := do
     if ps.length != 4 then throw "a hey for four needs four dancers"
+    let passOffset := p.get "pass-offset" 0.25
     let c := ps.center
     let halfX := ps.foldl (fun acc (_, p) => acc + (p.pos.x - c.x).abs) 0 / 4
     let halfY := ps.foldl (fun acc (_, p) => acc + (p.pos.y - c.y).abs) 0 / 4
@@ -266,16 +275,15 @@ def hey (starters : Role) (shoulder : Hand := .right) (fraction : Float := 1)
         { pos := curve sx (φ0 + total * window t 0 beats)
           facing := f + (p.facing - tab[0]!) * (1 - window t 0 1) } }
 
-/-- Distance of each dancer from the center of a courtesy turn, half way through. -/
-def courtesyRadius : Float := 0.25
-
 /-- Chain: the two dancers of role `role` cross the set, passing right shoulders,
 and are courtesy-turned by the dancers on the other side. They end in each
 other's starting spots. -/
-def chain (role : Role := .robin) (beats : Float := 8) : Figure where
+def chain (role : Role := .robin) (beats : Float := 8) (p : Params := []) : Figure where
   name := s!"{role}s chain"
   beats := beats
   build ps := do
+    let courtesyRadius := p.get "courtesy-radius" 0.25
+    let passOffset := p.get "pass-offset" 0.2
     let c := ps.center
     match ps.filter (·.1.role == role), ps.filter (·.1.role != role) with
     | [(c1, p1), (c2, p2)], [(t1, q1), (t2, q2)] =>
@@ -300,7 +308,7 @@ def chain (role : Role := .robin) (beats : Float := 8) : Figure where
         let fo := nearestAngle p.facing (outAngle q)
         if t < h then
           let s := window t 0 h
-          let via := c + (q.pos - p.pos).normalize.perp.scale 0.2
+          let via := c + (q.pos - p.pos).normalize.perp.scale passOffset
           let ctrl := via.scale 2 - Vec2.midpoint p.pos q.pos
           ({ pos := Vec2.bezier2 p.pos ctrl q.pos s, facing := flerp p.facing fo s } : Pose)
         else

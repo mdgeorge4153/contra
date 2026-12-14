@@ -19,6 +19,11 @@ The vertical scale is set by `--rise`: the angle (default 30°) at which a
 swinging dancer's path climbs. By default the set gets enough couples to make
 the sculpture wider than it is tall.
 
+Dances and figures are data files in [data/](data/README.md). The program
+prints the caller's card and writes the calls next to the OBJ
+(`out/sampler.calls.tsv`); the Blender script adds them as labels beside the
+sculpture.
+
 Open `out/sampler.blend` with File → Open (or double-click it). Alternatively,
 import the `.obj` directly with File → Import → Wavefront (.obj); File → Open
 only reads `.blend` files. On macOS, `blender` is

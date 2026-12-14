@@ -65,17 +65,28 @@ Plan:
   own motion) or jerk measured in the co-moving frame of a swing or star.
 - Facing gets the same treatment (angular jerk).
 
-## File format (planned)
+## Data files
+
+Figures and dances live in `data/` (see `data/README.md`):
+
+- `figures.toml` maps figure names to a motion model written in Lean
+  (`kind`), a usual length, tuning numbers and a caller's template. Several
+  names can share a kind with different numbers.
+- `dances/*.dance` is a line-per-figure format meant for transcribing:
+  `[PART] [BEATS] FIGURE [key=value ...]`, with `key: value` header lines. The
+  formation is named in the header, and the loader checks the result (phrase
+  lengths, figure preconditions, progression).
 
 No standard machine-readable format for contra choreography seems to exist.
 The Caller's Box (ibiblio.org/contradance/thecallersbox) has per-dance JSON
-exports in a caller-oriented notation. The plan is a plain-text format that:
+exports in a caller-oriented notation; an importer would map its figure names
+onto ours.
 
-- states the formation explicitly (couples per minor set, starting spots and
-  facing), so triple minor and squares are ordinary cases;
-- uses figure names close to Caller's Box shorthand, so importing from it is
-  mostly a lookup table;
-- is checked on load (phrase lengths, figure preconditions, progression).
+The caller's words come from the templates: `contra` prints a calling card,
+and writes `<dance>.calls.tsv` (beat, height, part, call) next to the OBJ,
+which `scripts/obj_to_blend.py` turns into text labels beside the sculpture.
+Calls are timed at the start of each figure; real callers prompt a few beats
+ahead.
 
 ## Search (planned)
 
