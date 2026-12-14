@@ -266,6 +266,9 @@ def hey (starters : Role) (shoulder : Hand := .right) (fraction : Float := 1)
         { pos := curve sx (φ0 + total * window t 0 beats)
           facing := f + (p.facing - tab[0]!) * (1 - window t 0 1) } }
 
+/-- Distance of each dancer from the center of a courtesy turn, half way through. -/
+def courtesyRadius : Float := 0.25
+
 /-- Chain: the two dancers of role `role` cross the set, passing right shoulders,
 and are courtesy-turned by the dancers on the other side. They end in each
 other's starting spots. -/
@@ -284,19 +287,26 @@ def chain (role : Role := .robin) (beats : Float := 8) : Figure where
         else throw "chain: cannot pair chainers with dancers across the set"
       let h := beats / 2
       let outAngle := fun (q : Pose) => (⟨sign (q.pos.x - c.x), 0⟩ : Vec2).angle
+      -- The courtesy turn: rotate a half turn counterclockwise about the couple's
+      -- center, drawing in to `courtesyRadius` half way so the couple stays near
+      -- their side of the set.
+      let wheel := fun (s : Float) (v : Vec2) =>
+        let r := v.norm
+        let k := if r == 0 then 1 else (r - (r - min r courtesyRadius) * Float.sin (pi * s)) / r
+        (Vec2.rotate (pi * s) v).scale k
       -- Chainer: cross to the turner's spot (facing out), then wheel 180°
       -- counterclockwise with the turner onto `final`.
       let chainerMv := fun (p q : Pose) (final : Vec2) (t : Float) =>
         let fo := nearestAngle p.facing (outAngle q)
         if t < h then
           let s := window t 0 h
-          let via := c + (q.pos - p.pos).normalize.perp.scale 0.15
+          let via := c + (q.pos - p.pos).normalize.perp.scale 0.2
           let ctrl := via.scale 2 - Vec2.midpoint p.pos q.pos
           ({ pos := Vec2.bezier2 p.pos ctrl q.pos s, facing := flerp p.facing fo s } : Pose)
         else
           let s := window t h beats
           let m := Vec2.midpoint q.pos final
-          { pos := m + Vec2.rotate (pi * s) (q.pos - m), facing := fo + pi * s }
+          { pos := m + wheel s (q.pos - m), facing := fo + pi * s }
       -- Turner: step to where the chainer will end, turning right to face out,
       -- then wheel back.
       let turnerMv := fun (q : Pose) (final : Vec2) (t : Float) =>
@@ -307,7 +317,7 @@ def chain (role : Role := .robin) (beats : Float := 8) : Figure where
         else
           let s := window t h beats
           let m := Vec2.midpoint q.pos final
-          { pos := m + Vec2.rotate (pi * s) (final - m), facing := fo + pi * s }
+          { pos := m + wheel s (final - m), facing := fo + pi * s }
       pure {
         motion := fun d t =>
           if d == c1 then some (chainerMv p1 qa p2.pos t)

@@ -3,7 +3,7 @@ import Contra
 open Contra
 
 def usage : String := "usage: contra [options]
-  --dance NAME     sample dance: hey (default), chain-star
+  --dance NAME     sample dance: sampler (default), hey, chain-star
   --out PATH       OBJ file to write (default out/<dance>.obj)
   --times N        times through the dance (default 2)
   --couples N      couples in the set (default: enough to be wider than tall)
@@ -12,7 +12,7 @@ def usage : String := "usage: contra [options]
   --samples N      samples per beat (default 8)"
 
 structure Opts where
-  dance : String := "hey"
+  dance : String := "sampler"
   out : Option String := none
   times : Nat := 2
   couples : Option Nat := none
