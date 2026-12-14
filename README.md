@@ -11,11 +11,15 @@ See [docs/DESIGN.md](docs/DESIGN.md).
 
 ```
 lake build
-.lake/build/bin/contra out/sample.obj 6 3     # OBJ file, 6 couples, 3 times through
-blender -b --python scripts/obj_to_blend.py -- out/sample.obj out/sample.blend [preview.png]
+.lake/build/bin/contra                 # writes out/hey.obj; --help for options
+blender -b --python scripts/obj_to_blend.py -- out/hey.obj out/hey.blend [preview.png]
 ```
 
-Open `out/sample.blend` with File → Open (or double-click it). Alternatively,
+The vertical scale is set by `--rise`: the angle (default 30°) at which a
+swinging dancer's path climbs. By default the set gets enough couples to make
+the sculpture wider than it is tall.
+
+Open `out/hey.blend` with File → Open (or double-click it). Alternatively,
 import the `.obj` directly with File → Import → Wavefront (.obj); File → Open
 only reads `.blend` files. On macOS, `blender` is
 `/Applications/Blender.app/Contents/MacOS/Blender`.

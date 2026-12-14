@@ -103,23 +103,26 @@ def swing (lark robin : Dancer) (beats : Float := 8) (finish : Finish := .across
            ⟨lark, .left, .hand robin .right⟩]
         else [] }
 
-/-- Long lines forward and back: everyone walks forward `dist` along their
-facing and back, holding hands with the person beside them on their side. -/
+/-- Long lines forward and back: everyone turns to face across, walks forward
+`dist` and back, holding hands with the person beside them on their side. -/
 def longLines (beats : Float := 8) (dist : Float := 0.4) : Figure where
   name := "long lines forward & back"
   beats := beats
   build ps := do
     let c := ps.center
     let h := beats / 2
+    let across := fun (p : Pose) => (⟨sign (c.x - p.pos.x), 0⟩ : Vec2)
     let held : List Contact := ps.flatMap fun (a, pa) => ps.filterMap fun (b, pb) =>
       if a != b ∧ sign (pa.pos.x - c.x) == sign (pb.pos.x - c.x)
-          ∧ (pb.pos - pa.pos).dot pa.leftDir > 0
+          ∧ (pb.pos - pa.pos).dot (across pa).perp > 0
       then some ⟨a, .left, .hand b .right⟩ else none
     pure {
       motion := fun d t => (ps.pose? d).map fun p =>
+        let dir := across p
         let out := dist * (window t 0 (h - 0.5) - window t h (beats - 0.5))
-        { p with pos := p.pos + p.forward.scale out }
-      contacts := fun t => if t < beats - 0.5 then held else [] }
+        { pos := p.pos + dir.scale out
+          facing := flerp p.facing (nearestAngle p.facing dir.angle) (window t 0 1) }
+      contacts := fun t => if 1 ≤ t ∧ t < beats - 0.5 then held else [] }
 
 /-- Everyone in the group circles left (clockwise seen from above) by `places`
 positions, facing the center. -/
@@ -149,18 +152,23 @@ def circleLeft (places : Nat) (beats : Float := 8) : Figure where
         if t ≤ beats - 0.5 then rows.map fun (d, _, _, _, _, nb) => ⟨d, .left, .hand nb .right⟩
         else [] }
 
-/-- A star with the given hand in the center: counterclockwise for a left-hand
-star, clockwise for a right-hand star. -/
-def star (hand : Hand) (turns : Float := 1) (beats : Float := 8) : Figure where
-  name := s!"star {if hand == .left then "left" else "right"}"
+/-- The dancers `who` turn about their center holding `hand` (counterclockwise
+for left hands, clockwise for right), facing along the turn. During the first
+beat each moves from distance `r` to `radius r` from the center, and back out
+during the last beat. -/
+private def turnAbout (name : String) (who : Poses → List Dancer) (hand : Hand)
+    (turns beats : Float) (radius : Float → Float) : Figure where
+  name := name
   beats := beats
   build ps := do
-    let c := ps.center
+    let ds := who ps
+    let group := ps.filter fun (d, _) => ds.contains d
+    if group.length < 2 then throw s!"{name}: needs at least two dancers"
+    let c := Poses.center group
     let sgn : Float := if hand == .left then 1 else -1
-    let ord := (ps.map fun (d, p) => (d, p, (p.pos - c).angle, (p.pos - c).norm)).toArray
+    let ord := (group.map fun (d, p) => (d, p, (p.pos - c).angle, (p.pos - c).norm)).toArray
       |>.qsort (fun a b => sgn * a.2.2.1 < sgn * b.2.2.1)
     let n := ord.size
-    if n == 0 then throw "nobody to star"
     let rows := (List.range n).map fun i =>
       let (d, p, θ, r) := ord[i]!
       let (ahead, _, _, _) := ord[(i + 1) % n]!
@@ -168,13 +176,95 @@ def star (hand : Hand) (turns : Float := 1) (beats : Float := 8) : Figure where
     pure {
       motion := fun d t => (rows.find? (·.1 == d)).map fun (_, p, θ, r, _) =>
         let θt := θ + sgn * tau * turns * window t 0 beats
-        let rt := r - 0.25 * (window t 0 1 - window t (beats - 1) beats)
+        let rt := r + (radius r - r) * (window t 0 1 - window t (beats - 1) beats)
         let fin := nearestAngle p.facing (θ + sgn * pi / 2)
         { pos := c + (Vec2.ofAngle θt).scale rt
           facing := flerp p.facing fin (window t 0 1) + (θt - θ) }
       contacts := fun t =>
         if 0.5 ≤ t ∧ t ≤ beats - 0.5 then rows.map fun (d, _, _, _, a) => ⟨d, hand, .hand a hand⟩
         else [] }
+
+/-- A star with the given hand in the center: counterclockwise for a left-hand
+star, clockwise for a right-hand star. -/
+def star (hand : Hand) (turns : Float := 1) (beats : Float := 8) : Figure :=
+  turnAbout s!"star {if hand == .left then "left" else "right"}" (·.map (·.1)) hand turns beats
+    (· - 0.25)
+
+/-- `a` and `b` allemande by `hand` for `turns` full turns (1.5 swaps them). -/
+def allemande (a b : Dancer) (hand : Hand) (turns : Float) (beats : Float := 8) : Figure :=
+  turnAbout s!"{a} & {b} allemande {if hand == .left then "left" else "right"} {turns}"
+    (fun _ => [a, b]) hand turns beats (fun _ => 0.3)
+
+/-- Hey for four, from couples facing across (four dancers at the corners of a
+rectangle). The two `starters`, on a diagonal, pass `shoulder` shoulders in the
+middle first; passes then alternate shoulders. `fraction` 1 is a full hey
+(everyone returns home), 0.5 a half hey (everyone ends on the opposite corner).
+
+Everyone follows one closed track, a quarter of a cycle apart:
+`x = −a cos φ`, `y = −(β sin 3φ + γ sin φ)`. The parameters put the
+corners at the dancers' spots, and the middle passes `passOffset` from the
+center line. Mirroring the track and reversing direction give the four
+combinations of which diagonal starts and which shoulder. -/
+def hey (starters : Role) (shoulder : Hand := .right) (fraction : Float := 1)
+    (beats : Float := 16) (passOffset : Float := 0.25) : Figure where
+  name := s!"{if fraction < 1 then "half " else ""}hey, {starters}s pass {if shoulder == .right then "right" else "left"}"
+  beats := beats
+  build ps := do
+    if ps.length != 4 then throw "a hey for four needs four dancers"
+    let c := ps.center
+    let halfX := ps.foldl (fun acc (_, p) => acc + (p.pos.x - c.x).abs) 0 / 4
+    let halfY := ps.foldl (fun acc (_, p) => acc + (p.pos.y - c.y).abs) 0 / 4
+    let a := halfX * Float.sqrt 2
+    let cornerY := halfY * Float.sqrt 2
+    let β := (cornerY + passOffset) / 2
+    let γ := (cornerY - passOffset) / 2
+    let curve := fun (sx φ : Float) =>
+      c + (⟨-sx * a * Float.cos φ, -(β * Float.sin (3 * φ) + γ * Float.sin φ)⟩ : Vec2)
+    let deriv := fun (sx φ : Float) =>
+      (⟨sx * a * Float.sin φ, -(3 * β * Float.cos (3 * φ) + γ * Float.cos φ)⟩ : Vec2)
+    let corners : List Float := [1, 3, 5, 7].map (· * pi / 4)
+    let assign := fun (sx : Float) => ps.map fun (d, p) =>
+      let φ0 := corners.foldl (init := pi / 4) fun best φ =>
+        if (curve sx φ - p.pos).norm < (curve sx best - p.pos).norm then φ else best
+      (d, p, φ0)
+    -- The starters must reach the middle first, passing on the requested side.
+    let valid := fun (sx dir : Float) (rows : List (Dancer × Pose × Float)) =>
+      (rows.map (·.2.2)).eraseDups.length == 4 && rows.all fun (d, _, φ0) =>
+        if d.role != starters then true else
+        let φs := φ0 + dir * pi / 4
+        let me := curve sx φs
+        let v := (deriv sx φs).scale dir
+        let other := c + (c - me)
+        let side := v.x * (other.y - me.y) - v.y * (other.x - me.x)
+        decide ((Float.cos φs).abs < 1e-6) &&
+          (if shoulder == .right then decide (side < 0) else decide (side > 0))
+    let variants := [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)].map fun (sx, dir) =>
+      (sx, dir, assign sx)
+    let some (sx, dir, rows) := variants.find? fun (sx, dir, rows) => valid sx dir rows
+      | throw s!"hey: the {starters}s must be on a diagonal of a rectangle"
+    let total := dir * fraction * tau
+    let n := 512
+    -- Facing follows the direction of travel; tabulate it so it unwraps continuously.
+    let tables := rows.map fun (d, p, φ0) =>
+      let tab := Id.run do
+        let mut arr : Array Float := #[]
+        let mut prev := p.facing
+        for i in [0:n + 1] do
+          let φ := φ0 + total * window (i.toFloat * beats / n.toFloat) 0 beats
+          let ang := nearestAngle prev ((deriv sx φ).scale dir).angle
+          arr := arr.push ang
+          prev := ang
+        arr
+      (d, p, φ0, tab)
+    let lookup := fun (tab : Array Float) (t : Float) =>
+      let x := clamp01 (t / beats) * n.toFloat
+      let i := min (x.floor.toUInt64.toNat) (n - 1)
+      flerp tab[i]! tab[i + 1]! (x - i.toFloat)
+    pure {
+      motion := fun d t => (tables.find? (·.1 == d)).map fun (_, p, φ0, tab) =>
+        let f := lookup tab t
+        { pos := curve sx (φ0 + total * window t 0 beats)
+          facing := f + (p.facing - tab[0]!) * (1 - window t 0 1) } }
 
 /-- Chain: the two dancers of role `role` cross the set, passing right shoulders,
 and are courtesy-turned by the dancers on the other side. They end in each

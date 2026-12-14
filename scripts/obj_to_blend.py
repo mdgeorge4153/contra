@@ -38,11 +38,22 @@ sun.data.energy = 3
 sun.rotation_euler = (math.radians(50), 0, math.radians(30))
 scene.collection.objects.link(sun)
 
+# Look at the long side of the set (along Y), slightly from above and to one side.
+ext = hi - lo
+wide = ext.y >= ext.z
+scene.render.resolution_x, scene.render.resolution_y = (1600, 1000) if wide else (1000, 1400)
 cam = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera"))
 scene.collection.objects.link(cam)
 scene.camera = cam
-cam.location = center + Vector((1.6, -1.2, 0.35)) * size
+cam.data.sensor_fit = "AUTO"
+fov = cam.data.angle  # along the longer image side
+aspect = scene.render.resolution_x / scene.render.resolution_y
+need_h = max(ext.y, ext.z * aspect) if wide else max(ext.z, ext.y / aspect)
+dist = 0.55 * need_h / math.tan(fov / 2) + ext.x
+direction = Vector((1.0, -0.35, 0.25)).normalized()
+cam.location = center + direction * dist
 cam.rotation_euler = (center - cam.location).to_track_quat("-Z", "Y").to_euler()
+cam.data.clip_end = dist * 4
 
 world = bpy.data.worlds.new("World")
 world.color = (0.8, 0.8, 0.8)
@@ -58,7 +69,6 @@ if preview:
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     scene.cycles.samples = 32
-    scene.render.resolution_x, scene.render.resolution_y = 900, 1200
     scene.render.filepath = preview
     bpy.ops.render.render(write_still=True)
     print(f"rendered {preview}")
